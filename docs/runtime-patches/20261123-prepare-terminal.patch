@@ -1,0 +1,129 @@
+--- a/runner.py
++++ b/runner.py
+@@ -7,6 +7,7 @@
+ from copy import deepcopy
+ from contextlib import contextmanager
+ from datetime import datetime, timedelta
++import errno
+ import fcntl
+ import hashlib
+ import importlib
+@@ -657,6 +658,33 @@
+         return target
+     except OSError:
+         return None
++
++
++def run_preparation_worker(command, entry):
++    """Keep validation writes off the caller's terminal; forward only the ready receipt."""
++    worker = subprocess.run(command, cwd=RUNTIME, env=isolated_environment(),
++                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
++    if worker.returncode:
++        return worker.returncode
++    try:
++        receipt = json.loads(worker.stdout.splitlines()[-1])
++        request = Path(receipt['request_path'])
++        if (receipt['status'] != 'awaiting_parent_authoring' or receipt['complete'] is not False
++                or request.name != 'request.json' or not request.resolve().is_relative_to(ROOT / 'work')
++                or not request.is_file()):
++            raise ValueError('invalid preparation receipt')
++    except (IndexError, KeyError, TypeError, ValueError):
++        raise RuntimeError('Preparation receipt unavailable') from None
++    output = json.dumps({'status': 'awaiting_parent_authoring', 'request_path': str(request),
++                         'complete': False}) + '\n'
++    try:
++        # Unbuffered: if ACP already closed its PTY, no second failure at Python shutdown.
++        os.write(1, output.encode())
++    except OSError as error:
++        if error.errno not in (errno.EIO, errno.EPIPE):
++            raise
++        entry['receipt_transport'] = 'terminal_closed'
++    return 0
+
+
+ def main(argv=None):
+@@ -747,7 +775,10 @@
+                 if not path.is_file():
+                     raise RuntimeError('Required runtime file missing')
+             entry['stage'] = 'worker'
+-            code = subprocess.run(command, cwd=RUNTIME, env=isolated_environment()).returncode
++            if args.parent_package or args.parent_review or args.publish:
++                code = subprocess.run(command, cwd=RUNTIME, env=isolated_environment()).returncode
++            else:
++                code = run_preparation_worker(command, entry)
+             entry.update(status='succeeded' if code == 0 else 'failed', exitCode=code)
+             return code
+     except Exception as error:
+--- a/parent_workflow.py
++++ b/parent_workflow.py
+@@ -99,6 +99,14 @@
+     except Exception as error:
+         record.update(status='failed', generation_status='failed', error=type(error).__name__,
+                       error_category='parent_input_preparation_failed')
++        if isinstance(error, OSError):
++            tail = error.__traceback__
++            while tail.tb_next:
++                tail = tail.tb_next
++            code = tail.tb_frame.f_code
++            record['error_errno'] = error.errno
++            record['error_origin'] = {'file': Path(code.co_filename).name,
++                                      'function': code.co_name, 'line': tail.tb_lineno}
+         record_status(runner, record)
+         return 1
+
+--- a/test_parent_workflow.py
++++ b/test_parent_workflow.py
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timedelta
++import errno
+ import json
+ from pathlib import Path
+ from types import SimpleNamespace
+@@ -16,6 +17,46 @@
+                      {'range':'3.75-4.00','current':83,'prev_day':69,'prev_week':57.9}],
+      'hold_pct':83,'cut_25bp_pct':17,
+      'deltas':{'prev_day':{'by_range':{'3.50-3.75':-22.9,'3.75-4.00':22.9},'source':'history yesterday'}}}
++
++
++@pytest.mark.parametrize('closed', [False, True])
++def test_preparation_keeps_worker_stdio_separate_and_forwards_only_ready(tmp_path, closed):
++    request = tmp_path / 'work' / 'probe' / 'request.json'
++    request.parent.mkdir(parents=True)
++    request.touch()
++    result = {'status': 'awaiting_parent_authoring', 'request_path': str(request), 'complete': False}
++    worker = SimpleNamespace(returncode=0, stdout=b'diagnostic-not-for-terminal\n' + json.dumps(result).encode())
++    entry = {}
++    with patch.object(runner, 'ROOT', tmp_path), patch.object(runner.subprocess, 'run', return_value=worker) as run, \
++            patch.object(runner.os, 'write', side_effect=OSError(errno.EIO, 'closed') if closed else None) as write:
++        assert runner.run_preparation_worker(['worker'], entry) == 0
++    assert run.call_args.kwargs['stdout'] == runner.subprocess.PIPE
++    assert run.call_args.kwargs['stderr'] == runner.subprocess.DEVNULL
++    assert json.loads(write.call_args.args[1]) == result
++    assert entry.get('receipt_transport') == ('terminal_closed' if closed else None)
++
++
++def test_invalid_or_unsuccessful_preparation_does_not_send_a_receipt():
++    with patch.object(runner.subprocess, 'run') as run, patch.object(runner.os, 'write') as write:
++        run.return_value = SimpleNamespace(returncode=120, stdout=b'untrusted diagnostic')
++        assert runner.run_preparation_worker(['worker'], {}) == 120
++        run.return_value = SimpleNamespace(returncode=0, stdout=b'untrusted diagnostic')
++        with pytest.raises(RuntimeError, match='Preparation receipt unavailable'):
++            runner.run_preparation_worker(['worker'], {})
++        write.assert_not_called()
++
++
++def test_preparation_error_records_errno_and_static_location_without_raw_message():
++    def fail():
++        raise OSError(errno.EIO, 'do not emit this', '/path/that/must/not/leak')
++
++    with patch.object(workflow, 'record_status') as record:
++        assert workflow.prepare(SimpleNamespace(JST=runner.JST, configure_runtime=fail), 'daily') == 1
++    result = record.call_args.args[1]
++    assert result['error'] == 'OSError' and result['error_errno'] == errno.EIO
++    assert result['error_origin']['function'] == 'fail'
++    assert 'do not emit' not in json.dumps(result) and '/path/' not in json.dumps(result)
++    assert not result['publication_ready']
+
+
+ def test_actual_rate_and_delta_regression():
