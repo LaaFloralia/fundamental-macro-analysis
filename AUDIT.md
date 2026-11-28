@@ -47,7 +47,7 @@ main.py  collect_all_data()                       ※データ取得のみを担
   │                        BTC ETF フロー / FedWatch / マクロ流動性 / 金利スプレッド / Crypto Funding
   ├─ Phase B（直列）: dxy_components → sleep 7 秒 → premarket → vix_structure
   │                   （Twelve Data 無料枠 8 calls/min の 429 回避 + Playwright 競合回避）
-  └─ MyFXBook Open Orders（XAUUSD/USDJPY 並列）
+  └─ MyFXBook Open Orders（2026-11-28停止、BUS-267。config.yaml の open_orders は全銘柄false）
   │
   ▼
 normalize_scraper_results()（metadata_schema.py: 共通メタデータ補完, 非破壊）
@@ -139,7 +139,7 @@ git 状態（2026-06-11 時点）:
 | `binance_btc_sentiment.py` | BTC Top Trader（Position/Account）+ Global L/S | Binance Futures 公開 API | REST（認証不要） | MyFXBook BTC 非対応の代替（2026-05-16 追加）。Global−TopTrader 乖離も main.py 側で算出 |
 | `cot.py` | COT 4 銘柄（GC/6J/DX/BTC）Large Spec・Commercials・Small Spec・OI | CFTC Socrata API（Legacy Futures Only） | REST（認証不要） | --weekly 時のみ。最新 2 週分で前週比算出 |
 | `economic_calendar.py` | ★★★ 経済指標（今週 + 来週）: 日付/JST 時刻/国/指標/前回/予想 | Investing.com | Playwright（timezone_id=Asia/Tokyo） | 米国主要指標の JST 時刻サニティチェック内蔵（06-08 時帯は変換エラー疑い） |
-| `fedwatch.py` | 次回 FOMC・据置/利下げ/利上げ確率 | ① Investing.com Fed Rate Monitor（stealth）② CME 公式（ほぼ Cloudflare timeout） | Playwright | 常時取得（旧 FOMC 週限定を撤廃）。CME paid API は非採用 |
+| `fedwatch.py` | 次回 FOMC・据置/利下げ/利上げ確率 | Investing.com Fed Rate Monitor（stealth）のみ。失敗時は「FedWatch欠測」（CME 公式ページの自動取得は2026-11-28廃止、BUS-268） | Playwright | 常時取得（旧 FOMC 週限定を撤廃）。CME paid API は非採用 |
 | `btc_etf.py` | BTC ETF 日次フロー（IBIT/FBTC/GBTC + 合計、直近 5 営業日） | ① Farside（Playwright stealth）② Farside（requests、ほぼ 403）③ SoSoValue ④ CoinGlass | Playwright + 正規表現 | |
 | `dxy_components.py` | DXY 構成 6 通貨の前日比 → ウェイト按分寄与・主要ドライバー | Twelve Data /quote バッチ | REST | ICE 公式ウェイト直書き（EUR 57.6% 等）。Deep 用 |
 | `vix_structure.py` | VIX9D/VIX/VIX3M/VIX6M + ターム構造 + レジーム | ① FRED（VIXCLS/VXVCLS）② CBOE Dashboard ③ Twelve Data ④ Yahoo Finance | REST + Playwright 直列 | 妥当域 5〜100 でフィルタ。Deep 用 |
@@ -147,7 +147,7 @@ git 状態（2026-06-11 時点）:
 | `macro_liquidity.py` | WALCL − RRPONTSYD − WTREGEN ≒ Net Liquidity + regime | FRED | REST | 単位正規化（M→B USD）。Deep 用 |
 | `rate_spreads.py` | US10Y − DE/JP/UK/CA 10Y スプレッド + 前回比 | FRED（DGS10 + OECD 月次系列） | REST | 海外系列は月次（stale 注意）。Deep 用 |
 | `crypto_funding.py` | BTCUSDT Funding Rate 3 取引所平均 + 乖離 + regime | Binance / Bybit / OKX 公開 API | REST（認証不要） | Deep 用。CoinGlass 不通時の独立ソース |
-| `myfxbook_open_orders.py` | Order Book の Bid/Ask 集中帯 → BSL/SSL 候補クラスタ top-3（XAUUSD/USDJPY） | MyFXBook outlook ページ | Playwright + テキストパース | 前半/後半二分割で Bids/Asks を推定、0.5% 幅でクラスタリング。Deep 用 |
+| `myfxbook_open_orders.py` | Order Book の Bid/Ask 集中帯 → BSL/SSL 候補クラスタ top-3（2026-11-28から対象0銘柄で停止、BUS-267） | MyFXBook outlook ページ | Playwright + テキストパース | 前半/後半二分割で Bids/Asks を推定、0.5% 幅でクラスタリング。Deep 用 |
 | `validation.py` | （スクレイパーではない）価格データ異常検出 | — | — | § 4-3 参照 |
 | `metadata_schema.py` | （スクレイパーではない）共通メタデータ補完 | — | — | source/symbol/timestamp/as_of_date/stale/fallback_used/error/note を非破壊補完 |
 

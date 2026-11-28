@@ -196,3 +196,23 @@ def test_record_snapshot_skips_partial_distribution_even_when_known_sum_is_100(t
     path = tmp_path / "fedwatch.json"
     assert record_snapshot(result, date(2026, 9, 22), path) is False
     assert not path.exists()
+
+
+@pytest.mark.parametrize("investing", [None, {"error": "Investing.com 取得失敗", "hold_pct": None, "target_rates": []}])
+def test_investing_failure_returns_missing_without_cme_request(monkeypatch, investing):
+    import asyncio
+    import scrapers.fedwatch as fedwatch
+
+    async def fake_investing():
+        return investing
+
+    def no_browser(*_args, **_kwargs):
+        raise AssertionError("CME fallback must not launch a browser")
+
+    monkeypatch.setattr(fedwatch, "_scrape_investing_fedwatch", fake_investing)
+    monkeypatch.setattr(fedwatch, "async_playwright", no_browser)
+    result = asyncio.run(fedwatch.scrape_fedwatch())
+
+    assert result["error"].startswith("FedWatch欠測")
+    assert result["hold_pct"] is None and result["target_rates"] == []
+    assert "CME" not in result["source"].split("(")[0]

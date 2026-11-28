@@ -34,7 +34,7 @@ def test_config_yaml_loads_expected_shape():
     ]
     assert config.FXSSI_SYMBOLS == ["XAUUSD", "USDJPY", "EURUSD", "GBPUSD"]
     assert list(config.IG_URLS) == ["XAUUSD", "USDJPY"]
-    assert config.OPEN_ORDER_SYMBOLS == ["XAUUSD", "USDJPY"]
+    assert config.OPEN_ORDER_SYMBOLS == []  # Order Book取得は停止（BUS-267、2026-11-28）
     assert len(config.DXY_COMPONENTS) == 6
     assert abs(sum(w for _, w, _ in config.DXY_COMPONENTS) - 1.0) < 0.001
     assert list(config.PREMARKET_TD_SYMBOLS) == ["SPX", "NDX", "DJI"]

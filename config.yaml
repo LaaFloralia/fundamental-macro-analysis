@@ -16,7 +16,8 @@
 #   myfxbook_slug     : MyFXBook outlook ページの slug（null = 非対応）
 #   fxssi             : FXSSI Current Ratio で抽出するか（フォールバック 1）
 #   ig_url            : IG Client Sentiment ページ URL（null = ページなし、フォールバック 2）
-#   open_orders       : MyFXBook Open Orders（BSL/SSL クラスタ）の対象か
+#   open_orders       : MyFXBook Open Orders（BSL/SSL クラスタ）の対象か。2026-11-28から全銘柄false
+#                       （Order Bookの取得は利用規約が未確認のため停止。BUS-267。community outlookの比率は継続）
 #   coinglass         : CoinGlass を第 1 センチメントソースに使うか（BTC のみ）
 #   weekend_trading   : 土日も実取引がある銘柄か（省略 = false）。false の銘柄は
 #                       Twelve Data 日足の土日バー（非取引時間の補間値）を除外する
@@ -40,7 +41,7 @@ instruments:
     myfxbook_slug: "XAUUSD"
     fxssi: true
     ig_url: "https://www.ig.com/en/commodities/markets-commodities/gold"
-    open_orders: true
+    open_orders: false
     cot:
       order: 1
       label: "GOLD - GC"
@@ -50,7 +51,7 @@ instruments:
     myfxbook_slug: "USDJPY"
     fxssi: true
     ig_url: "https://www.ig.com/en/forex/markets-forex/usd-jpy"
-    open_orders: true
+    open_orders: false
     cot:
       order: 2
       label: "JAPANESE YEN - 6J"
